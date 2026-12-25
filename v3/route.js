@@ -69,7 +69,70 @@ const route = (() => {
     };
   }
 
-  return {create, bearing, position};
+  function stopPoint(value) {
+    const {stopMinutes = 0, name = ''} = value;
+    if (!Number.isFinite(stopMinutes) || stopMinutes < 0 ||
+        !Number.isSafeInteger(Math.round(stopMinutes * 60000))) {
+      throw new RangeError('Stop times must be non-negative numbers in minutes');
+    }
+    return {...point(value), name: name.trim(), stopMinutes};
+  }
+
+  // Compile one pass, including the return leg for loops. Times are relative to departure.
+  function plan({start, destination, waypoints = [], loop = false, speedKmh, intervalMinutes = 30}) {
+    if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0.5 ||
+        !Number.isFinite(intervalMinutes * 60000)) {
+      throw new RangeError('Interval must be at least 0.5 minutes');
+    }
+    if (!Array.isArray(waypoints) || typeof loop !== 'boolean') {
+      throw new TypeError('Invalid route settings');
+    }
+    const points = [start, ...waypoints, destination].map(stopPoint);
+    const legs = [];
+    let distanceKm = 0;
+    let durationMs = 0;
+    for (const [index, from] of points.entries()) {
+      durationMs += Math.round(from.stopMinutes * 60000);
+      const to = points[index + 1] || (loop && points[0]);
+      if (to) {
+        const leg = create(from, to, speedKmh);
+        const departure = durationMs;
+        durationMs += leg.durationMs;
+        distanceKm += leg.distanceKm;
+        legs.push({...leg, departure, arrival: durationMs});
+      }
+    }
+    if (!Number.isSafeInteger(durationMs) || (loop && !durationMs)) {
+      throw new RangeError('Route duration is too long or the loop has no duration');
+    }
+    return {
+      start: points[0], destination: points.at(-1), waypoints: points.slice(1, -1),
+      speedKmh, intervalMinutes, loop, legs, distanceKm, durationMs
+    };
+  }
+
+  // Resolve any elapsed time directly, even after several missed alarms or laps.
+  function phase(trip, elapsed) {
+    const {durationMs, loop} = trip;
+    const lap = loop ? Math.floor(elapsed / durationMs) : 0;
+    const offset = lap * durationMs;
+    const time = elapsed - offset;
+    const state = {lap, time, completed: !loop && time >= durationMs};
+    // Older persisted two-point trips have no compiled legs.
+    const legs = trip.legs || [{...trip, departure: 0, arrival: durationMs}];
+    for (const [index, leg] of legs.entries()) {
+      if (time < leg.departure) {
+        return {...state, stopIndex: index, position: leg.start, boundary: offset + leg.departure};
+      }
+      if (time < leg.arrival) {
+        return {...state, legIndex: index, position: position(leg, time - leg.departure),
+          boundary: offset + leg.arrival};
+      }
+    }
+    return {...state, stopIndex: legs.length, position: point(trip.destination), boundary: durationMs};
+  }
+
+  return {create, bearing, position, plan, phase};
 })();
 
 if (typeof module !== 'undefined') {

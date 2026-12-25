@@ -219,3 +219,56 @@ test('invalid input does not replace an active trip and concurrent commands are 
   assert.equal(w.alarms.size, 0);
   assert.equal(w.data.travel, undefined);
 });
+
+const shortRoute = {
+  start: {latitude: 50, longitude: 10},
+  waypoints: [{latitude: 50.01, longitude: 10, name: 'Middle', stopMinutes: 1}],
+  destination: {latitude: 50.02, longitude: 10},
+  speedKmh: 90
+};
+
+test('alarms visit each waypoint between regular updates, including a pause during a stop', async () => {
+  const w = worker();
+  const trip = await w.travel.start(shortRoute);
+  const [first, last] = trip.legs;
+  assert.equal(trip.nextUpdateAt, trip.startedAt + first.arrival);
+  w.advance(first.arrival);
+  await w.fire();
+  assert.deepEqual(w.data.travel.position, {latitude: 50.01, longitude: 10});
+  assert.equal(w.data.travel.nextUpdateAt, trip.startedAt + last.departure);
+  w.advance(10000);
+  await w.travel.pause();
+  w.advance(90000);
+  await w.travel.resume();
+  assert.equal(w.data.travel.nextUpdateAt, trip.startedAt + last.departure + 90000);
+  w.advance(50000);
+  await w.fire();
+  assert.equal(w.data.travel.nextUpdateAt, trip.startedAt + last.arrival + 90000);
+  w.advance(last.durationMs);
+  await w.fire();
+  assert.equal(w.data.travel.status, 'completed');
+  assert.deepEqual(w.data.travel.position, shortRoute.destination);
+  assert.equal(w.alarms.size, 0);
+});
+
+test('a slightly late alarm still publishes the exact waypoint with no stop', async () => {
+  const w = worker();
+  const trip = await w.travel.start({...shortRoute, waypoints: [{latitude: 50.01, longitude: 10}]});
+  w.advance(trip.legs[0].arrival + 23);
+  await w.fire();
+  assert.equal(w.data.latitude, 50.01);
+  assert.equal(w.data.travel.nextUpdateAt, trip.startedAt + trip.durationMs);
+});
+
+test('a loop survives a worker restart after several laps and stops on command', async () => {
+  const w = worker();
+  const trip = await w.travel.start({...shortRoute, loop: true});
+  const lapStart = trip.startedAt + trip.durationMs * 5;
+  const restarted = worker(structuredClone(w.data), lapStart + trip.legs[0].arrival + 1000);
+  await flush();
+  assert.equal(restarted.data.travel.status, 'running');
+  assert.equal(restarted.data.latitude, 50.01);
+  assert.equal(restarted.data.travel.nextUpdateAt, lapStart + trip.legs[1].departure);
+  await restarted.travel.stop();
+  assert.equal(restarted.alarms.size, 0);
+});

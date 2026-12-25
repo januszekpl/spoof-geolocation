@@ -18,18 +18,29 @@
   </header>
   <form id="trip">
     <fieldset id="settings" disabled>
+      <div class="library">
+        <select id="routes" aria-label="Saved routes"><option value="">Saved routes</option></select>
+        <button type="button" id="load" disabled>Load</button>
+        <button type="button" id="save">Save route</button>
+        <button type="button" id="delete" disabled>Delete</button>
+      </div>
       <div class="row">
-        <h2 id="from">Start location</h2>
+        <h2>Route points</h2>
         <button type="button" id="current" title="Copy the extension’s current coordinates to the start location">Use current position</button>
       </div>
-      <div class="pair" role="group" aria-labelledby="from">
-        <label>Latitude<input id="startLat" type="number" step="any" min="-90" max="90" placeholder="52.229676" required></label>
-        <label>Longitude<input id="startLon" type="number" step="any" min="-180" max="180" placeholder="21.012229" required></label>
+      <div class="points">
+        <table aria-label="Route points">
+          <thead><tr>
+            <th>Point</th><th>Name</th><th>Latitude</th><th>Longitude</th><th>Stop (min)</th><th></th>
+          </tr></thead>
+          <tbody id="points"></tbody>
+        </table>
       </div>
-      <h2 id="to">Destination</h2>
-      <div class="pair" role="group" aria-labelledby="to">
-        <label>Latitude<input id="endLat" type="number" step="any" min="-90" max="90" placeholder="50.064650" required></label>
-        <label>Longitude<input id="endLon" type="number" step="any" min="-180" max="180" placeholder="19.944980" required></label>
+      <div class="row route-tools">
+        <button id="add" type="button">+ Add waypoint</button>
+        <label title="Travel back to the start after the last stop and repeat">
+          <input type="checkbox" id="loop"> Loop Mode <span>· Return to start and repeat</span>
+        </label>
       </div>
       <div class="pair timing">
         <label>Speed (km/h)<input id="speed" type="number" value="80" step="any" min="0" required></label>
@@ -38,6 +49,7 @@
     </fieldset>
     <section aria-label="Trip progress">
       <div class="row"><h2>Current position</h2><strong id="position">Not set</strong></div>
+      <div id="phase" hidden></div>
       <div class="row"><span id="distance">Progress</span><strong id="percent">0%</strong></div>
       <progress id="progress" value="0" max="100" aria-label="Trip progress"></progress>
       <div class="pair">
@@ -46,6 +58,7 @@
       </div>
     </section>
     <p id="notice" role="status" hidden></p>
+    <p id="feedback" role="status" hidden></p>
     <p id="error" role="alert" hidden></p>
     <footer>
       <button id="start" type="submit" disabled>Start</button>
@@ -54,8 +67,33 @@
       <button id="stop" type="button" disabled>Stop</button>
     </footer>
   </form>
+  <template id="point">
+    <tr>
+      <th scope="row"></th>
+      <td><input class="name" type="text" maxlength="80" placeholder="Optional"></td>
+      <td><input class="lat" type="number" step="any" min="-90" max="90" required></td>
+      <td><input class="lon" type="number" step="any" min="-180" max="180" required></td>
+      <td><input class="stop" type="number" step="any" min="0" value="0" required></td>
+      <td class="actions">
+        <button type="button" title="Move up" data-action="up">↑</button>
+        <button type="button" title="Move down" data-action="down">↓</button>
+        <button type="button" title="Remove" data-action="remove">×</button>
+      </td>
+    </tr>
+  </template>
+  <dialog id="saveDialog">
+    <form id="saveForm">
+      <label>Route name<input id="routeName" type="text" maxlength="80" required pattern=".*\S.*" autofocus></label>
+      <div class="row">
+        <button id="cancel" type="button">Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
   <script src="../../route.js"></script>
   <script src="../location.js"></script>
+  <script src="points.js"></script>
+  <script src="library.js"></script>
   <script src="index.js"></script>
 </body>
 </html>

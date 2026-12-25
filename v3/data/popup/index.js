@@ -66,7 +66,7 @@ document.getElementById('travel').onclick = async () => {
     await chrome.tabs.update(existing.tabId, {active: true});
   }
   else {
-    await chrome.windows.create({url, type: 'popup', width: 510, height: 620});
+    await chrome.windows.create({url, type: 'popup', width: 710, height: 735});
   }
   window.close();
 };

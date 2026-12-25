@@ -20,15 +20,21 @@ const travel = (() => {
 
   async function save(trip, now) {
     const elapsed = Math.max(0, now - trip.startedAt - trip.totalPausedMs);
-    const position = route.position(trip, elapsed);
-    if (elapsed >= trip.durationMs) {
+    const phase = route.phase(trip, elapsed);
+    // A boundary alarm often arrives a few milliseconds late. Publish the exact
+    // waypoint on that tick without moving the schedule or replaying missed legs.
+    const leg = trip.legs?.[phase.legIndex];
+    const departure = leg && trip.startedAt + trip.totalPausedMs + phase.lap * trip.durationMs + leg.departure;
+    const position = leg && trip.nextUpdateAt === departure && now - departure < 1000 ?
+      leg.start : phase.position;
+    if (phase.completed) {
       trip.status = 'completed';
       trip.pausedAt = null;
     }
 
     // Keep the cadence anchored to the start, even if Chrome wakes up late.
     const interval = trip.intervalMinutes * 60000;
-    const next = Math.min(trip.durationMs, (Math.floor(elapsed / interval) + 1) * interval);
+    const next = Math.min(phase.boundary, (Math.floor(elapsed / interval) + 1) * interval);
     trip.nextUpdateAt = trip.status === 'running' ? trip.startedAt + trip.totalPausedMs + next : null;
     trip.position = position;
     trip.lastUpdatedAt = now;
@@ -42,19 +48,15 @@ const travel = (() => {
     return trip;
   }
 
-  async function start({start, destination, speedKmh, intervalMinutes = 30}) {
-    if (!Number.isFinite(intervalMinutes) || intervalMinutes < 0.5 ||
-        !Number.isFinite(intervalMinutes * 60000)) {
-      throw new RangeError('Interval must be at least 0.5 minutes');
-    }
-    const path = route.create(start, destination, speedKmh);
+  async function start(options) {
+    const path = route.plan(options);
     const {active} = await storage.get({active: true});
     if (!active) {
       throw new Error('Enable the extension before starting a trip');
     }
     const now = Date.now();
     return save({
-      ...path, intervalMinutes, status: 'running', startedAt: now, pausedAt: null, totalPausedMs: 0
+      ...path, status: 'running', startedAt: now, pausedAt: null, totalPausedMs: 0
     }, now);
   }
 

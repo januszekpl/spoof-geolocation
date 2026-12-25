@@ -1,4 +1,4 @@
-/* global watchLocation, route */
+/* global watchLocation, route, pointEditor, routeLibrary */
 'use strict';
 
 const byId = id => document.getElementById(id);
@@ -10,15 +10,39 @@ let hasPosition = false;
 let busy = false;
 let edited = false;
 let preview;
+const points = pointEditor(edit);
 
 function options() {
   return {
-    start: {latitude: byId('startLat').valueAsNumber, longitude: byId('startLon').valueAsNumber},
-    destination: {latitude: byId('endLat').valueAsNumber, longitude: byId('endLon').valueAsNumber},
+    ...points.read(),
+    loop: byId('loop').checked,
     speedKmh: byId('speed').valueAsNumber,
     intervalMinutes: byId('interval').valueAsNumber
   };
 }
+
+function populate(config) {
+  points.populate(config);
+  byId('loop').checked = Boolean(config.loop);
+  byId('speed').value = config.speedKmh;
+  byId('speed').setCustomValidity('');
+  byId('interval').value = config.intervalMinutes;
+}
+
+function showError(error) {
+  byId('feedback').hidden = true;
+  byId('error').textContent = error.message;
+  byId('error').hidden = false;
+}
+
+routeLibrary(() => {
+  const config = options();
+  route.plan(config);
+  return config;
+}, config => {
+  populate(config);
+  edit();
+}, showError).catch(showError);
 
 function countdown(ms) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -32,19 +56,32 @@ function tick() {
   const now = Date.now();
   const paused = trip?.status === 'paused';
   const completed = trip?.status === 'completed';
-  const elapsed = trip ? (trip.pausedAt ?? now) - trip.startedAt - trip.totalPausedMs : 0;
-  const percent = completed ? 100 : trip ? Math.max(0, Math.min(99, Math.floor(100 * elapsed / trip.durationMs))) : 0;
+  const elapsed = trip ? Math.max(0, (trip.pausedAt ?? now) - trip.startedAt - trip.totalPausedMs) : 0;
+  const phase = trip && route.phase(trip, elapsed);
+  const percent = completed ? 100 : trip ? Math.min(99, Math.floor(100 * phase.time / trip.durationMs)) : 0;
   byId('progress').value = percent;
   byId('percent').textContent = percent + '%';
   const path = trip || preview;
-  byId('distance').textContent = path ? `${path.distanceKm.toFixed(2)} km total` : 'Progress';
-  byId('etaLabel').textContent = completed ? 'Arrived' : paused ? 'Travel time left' : 'Estimated arrival';
+  byId('distance').textContent = path ? `${path.distanceKm.toFixed(2)} km ${path.loop ? 'per lap' : 'total'}` : 'Progress';
+  const detail = byId('phase');
+  detail.hidden = !trip || phase.completed;
+  if (!detail.hidden) {
+    const stops = [trip.start, ...(trip.waypoints || []), trip.destination];
+    const name = i => stops[i].name || (i === 0 ? 'Start' : i === stops.length - 1 ? 'End' : 'Via ' + i);
+    const lap = trip.loop ? `Lap ${phase.lap + 1} · ` : '';
+    const i = phase.legIndex;
+    detail.textContent = lap + (i === undefined ?
+      `Stop at ${name(phase.stopIndex)} · ${countdown(phase.boundary - elapsed)} left` :
+      `Leg ${i + 1}/${trip.legs?.length || 1} · ${name(i)} → ${name((i + 1) % stops.length)}`);
+  }
+  byId('etaLabel').textContent = completed ? 'Finished' : paused ? 'Time left' :
+    path?.loop ? 'Lap ends' : path?.destination.stopMinutes ? 'Trip ends' : 'Estimated arrival';
   let arrival = '—';
   if (paused) {
-    arrival = countdown(trip.durationMs - elapsed);
+    arrival = countdown(trip.durationMs - phase.time);
   }
   else if (path) {
-    const eta = trip ? trip.startedAt + trip.totalPausedMs + trip.durationMs : now + preview.durationMs;
+    const eta = trip ? trip.startedAt + trip.totalPausedMs + (phase.lap + 1) * trip.durationMs : now + preview.durationMs;
     if (Number.isFinite(new Date(eta).getTime())) {
       arrival = displayTime.format(eta);
     }
@@ -75,16 +112,16 @@ function controls() {
 function edit() {
   edited = true;
   byId('error').hidden = true;
-  const {start, destination, speedKmh} = options();
-  byId('speed').setCustomValidity(speedKmh === 0 ? 'Speed must be greater than zero.' : '');
+  byId('feedback').hidden = true;
+  const config = options();
+  byId('speed').setCustomValidity(config.speedKmh === 0 ? 'Speed must be greater than zero.' : '');
   preview = null;
   if (form.matches(':valid')) {
     try {
-      preview = route.create(start, destination, speedKmh);
+      preview = route.plan(config);
     }
     catch (error) {
-      byId('error').textContent = error.message;
-      byId('error').hidden = false;
+      showError(error);
     }
   }
   controls();
@@ -93,13 +130,7 @@ function edit() {
 watchLocation((saved, position) => {
   const trip = saved.travel;
   if (trip && trip.startedAt !== prefs?.travel?.startedAt) {
-    byId('startLat').value = trip.start.latitude;
-    byId('startLon').value = trip.start.longitude;
-    byId('endLat').value = trip.destination.latitude;
-    byId('endLon').value = trip.destination.longitude;
-    byId('speed').value = trip.speedKmh;
-    byId('speed').setCustomValidity('');
-    byId('interval').value = trip.intervalMinutes;
+    populate(trip);
     edited = false;
     preview = null;
   }
@@ -119,6 +150,7 @@ async function command(action) {
   }
   busy = true;
   byId('error').hidden = true;
+  byId('feedback').hidden = true;
   controls();
   try {
     const result = await chrome.runtime.sendMessage(request);
@@ -127,8 +159,7 @@ async function command(action) {
     }
   }
   catch (error) {
-    byId('error').textContent = error.message;
-    byId('error').hidden = false;
+    showError(error);
   }
   finally {
     busy = false;
@@ -137,11 +168,16 @@ async function command(action) {
 }
 
 byId('current').onclick = () => {
+  byId('points').querySelector('.name').value = '';
   byId('startLat').value = prefs.latitude;
   byId('startLon').value = prefs.longitude;
   edit();
 };
-form.oninput = edit;
+form.oninput = event => {
+  if (event.target !== byId('routes')) {
+    edit();
+  }
+};
 form.onsubmit = event => {
   event.preventDefault();
   command('start');

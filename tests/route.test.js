@@ -63,3 +63,62 @@ test('validates both endpoints and speed without coercion', () => {
     assert.throws(() => route.create(origin, origin, speed), RangeError);
   }
 });
+
+const tour = {
+  start: {...origin, stopMinutes: 1},
+  waypoints: [{...point(0, 1), name: 'East', stopMinutes: 2}],
+  destination: {...point(1, 1), stopMinutes: 3},
+  speedKmh: 100
+};
+
+test('a plan accounts for stops at the start, waypoints and destination exactly once', () => {
+  const plan = route.plan(tour);
+  const [first, second] = plan.legs;
+  assert.equal(first.departure, 60000);
+  assert.equal(second.departure - first.arrival, 120000);
+  assert.equal(plan.durationMs - second.arrival, 180000);
+  close(plan.distanceKm, first.distanceKm + second.distanceKm);
+  assert.equal(route.phase(plan, 59999).stopIndex, 0);
+  assert.equal(route.phase(plan, 60000).legIndex, 0);
+  assert.equal(route.phase(plan, first.arrival).stopIndex, 1);
+  assert.deepEqual(route.phase(plan, second.departure - 1).position, point(0, 1));
+  close(route.phase(plan, second.departure + second.durationMs / 2).position.latitude, 0.5);
+  assert.equal(route.phase(plan, second.arrival).stopIndex, 2);
+  assert.equal(route.phase(plan, plan.durationMs - 1).completed, false);
+  assert.equal(route.phase(plan, plan.durationMs).completed, true);
+});
+
+test('loops include the return leg and resume at the start after multiple laps', () => {
+  const plan = route.plan({...tour, loop: true});
+  const back = plan.legs.at(-1);
+  assert.deepEqual(back.destination, origin);
+  assert.equal(back.departure, route.plan(tour).durationMs);
+  const state = route.phase(plan, 12 * plan.durationMs);
+  assert.equal(state.lap, 12);
+  assert.equal(state.completed, false);
+  assert.equal(state.stopIndex, 0);
+  assert.equal(state.boundary, 12 * plan.durationMs + 60000);
+  assert.deepEqual(state.position, origin);
+});
+
+test('duplicate points allow stops and zero-length legs are skipped', () => {
+  const plan = route.plan({...tour, waypoints: [origin, {...origin, stopMinutes: 1}, origin]});
+  assert.equal(route.phase(plan, 60000).stopIndex, 2);
+  assert.equal(route.phase(plan, 120000).legIndex, 3);
+});
+
+test('invalid waypoints, stops and zero-duration loops are rejected', () => {
+  for (const via of [point(0, 181), {...origin, stopMinutes: -1}, {...origin, stopMinutes: Infinity}]) {
+    assert.throws(() => route.plan({...tour, waypoints: [via]}), RangeError);
+  }
+  assert.throws(() => route.plan({start: origin, destination: origin, speedKmh: 1, loop: true}), RangeError);
+});
+
+test('legacy two-point state and new plans produce identical positions', () => {
+  const old = route.create(origin, point(-20, 40), 40);
+  const plan = route.plan(old);
+  for (const time of [0, 1000000, old.durationMs, old.durationMs + 100]) {
+    assert.deepEqual(route.phase(plan, time).position, route.position(old, time));
+    assert.deepEqual(route.phase(old, time).position, route.position(old, time));
+  }
+});
