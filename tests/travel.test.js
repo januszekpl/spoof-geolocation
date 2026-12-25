@@ -16,9 +16,14 @@ function worker(data = {}, now = 1000000) {
   const alarms = new Map();
   const unused = {addListener() {}};
   const changes = [];
-  let onAlarm;
+  let onAlarm, onMessage;
   const chrome = {
-    runtime: {onMessage: unused, onInstalled: unused, onStartup: unused},
+    runtime: {
+      id: 'test',
+      getURL: file => 'chrome-extension://test/' + file,
+      onMessage: {addListener: listener => onMessage = listener},
+      onInstalled: unused, onStartup: unused
+    },
     action: {onClicked: unused},
     contextMenus: {onClicked: unused, update: async () => {}},
     commands: {onCommand: unused},
@@ -59,6 +64,14 @@ function worker(data = {}, now = 1000000) {
   context.importScripts('worker.js');
   return {
     travel: context.travel, data, alarms,
+    send(command, options, url = chrome.runtime.getURL('data/travel/index.html')) {
+      return new Promise(resolve => {
+        const pending = onMessage({method: 'travel', command, options}, {id: 'test', url}, resolve);
+        if (!pending) {
+          resolve();
+        }
+      });
+    },
     advance(ms) {
       now += ms;
     },
@@ -76,6 +89,28 @@ function worker(data = {}, now = 1000000) {
     }
   };
 }
+
+test('the travel window can control the same trip as the console', async () => {
+  const w = worker();
+  assert.ok((await w.send('start', {...options, intervalMinutes: 0.5})).ok);
+  assert.equal(w.data.travel.intervalMinutes, 0.5);
+  assert.ok((await w.send('pause')).ok);
+  assert.equal(w.data.travel.status, 'paused');
+  assert.ok((await w.send('resume')).ok);
+  assert.equal(w.data.travel.status, 'running');
+  assert.ok((await w.send('stop')).ok);
+  assert.equal(w.data.travel, undefined);
+  assert.equal(w.alarms.size, 0);
+});
+
+test('travel commands reject unrelated senders, invalid parameters and unknown actions', async () => {
+  const w = worker();
+  assert.equal(await w.send('start', options, 'https://example.org/'), undefined);
+  assert.match((await w.send('start', {...options, speedKmh: 0})).error, /Speed/);
+  assert.match((await w.send('restore')).error, /Unknown/);
+  assert.equal(w.data.travel, undefined);
+  assert.equal(w.alarms.size, 0);
+});
 
 test('default interval is 30 minutes and starting preserves user preferences', async () => {
   const prefs = {enabled: false, history: [[1, 2, 'Home']], bypass: ['example.org']};

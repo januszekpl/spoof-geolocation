@@ -40,6 +40,7 @@ button.power.on .off {
 button.power.off svg {
   fill: #f44336;
 }
+button.travel,
 button.refresh,
 button.reset,
 a.test {
@@ -101,5 +102,7 @@ a.test svg {
   #geo {
     white-space: nowrap;
     justify-self: end;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
   }
 }

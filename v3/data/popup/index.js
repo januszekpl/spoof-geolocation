@@ -1,3 +1,4 @@
+/* global watchLocation */
 const isFF = navigator.userAgent.includes('Firefox');
 
 const state = active => {
@@ -11,9 +12,11 @@ const state = active => {
   }
 };
 
-chrome.storage.local.get({
-  active: true
-}).then(prefs => state(prefs.active));
+watchLocation(({active, enabled}, position) => {
+  state(active);
+  self.enabled.checked = enabled;
+  self.geo.textContent = position ? `[${position}]` : 'Will be asked';
+});
 
 self.power.onclick = () => {
   const active = self.power.classList.contains('on') === false;
@@ -55,13 +58,15 @@ self.enabled.onchange = e => chrome.storage.local.set({
   enabled: e.target.checked
 });
 
-chrome.storage.local.get({
-  latitude: -1,
-  longitude: -1,
-  enabled: true
-}).then(prefs => {
-  if (prefs.latitude !== -1 && prefs.longitude !== -1) {
-    self.geo.textContent = `[${prefs.latitude}, ${prefs.longitude}]`;
+document.getElementById('travel').onclick = async () => {
+  const url = chrome.runtime.getURL('data/travel/index.html');
+  const [existing] = await chrome.runtime.getContexts?.({documentUrls: [url]}) || [];
+  if (existing) {
+    await chrome.windows.update(existing.windowId, {focused: true});
+    await chrome.tabs.update(existing.tabId, {active: true});
   }
-  self.enabled.checked = prefs.enabled;
-});
+  else {
+    await chrome.windows.create({url, type: 'popup', width: 510, height: 620});
+  }
+  window.close();
+};

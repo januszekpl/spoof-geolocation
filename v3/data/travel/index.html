@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel Simulator · Spoof Geolocation</title>
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <header>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1688dc" stroke-width="2" aria-hidden="true">
+      <circle cx="5" cy="6" r="3"/>
+      <circle cx="19" cy="18" r="3"/>
+      <path d="M8 6h10a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h10"/>
+    </svg>
+    <h1>Travel Simulator</h1>
+    <span id="status" role="status">Idle</span>
+  </header>
+  <form id="trip">
+    <fieldset id="settings" disabled>
+      <div class="row">
+        <h2 id="from">Start location</h2>
+        <button type="button" id="current" title="Copy the extension’s current coordinates to the start location">Use current position</button>
+      </div>
+      <div class="pair" role="group" aria-labelledby="from">
+        <label>Latitude<input id="startLat" type="number" step="any" min="-90" max="90" placeholder="52.229676" required></label>
+        <label>Longitude<input id="startLon" type="number" step="any" min="-180" max="180" placeholder="21.012229" required></label>
+      </div>
+      <h2 id="to">Destination</h2>
+      <div class="pair" role="group" aria-labelledby="to">
+        <label>Latitude<input id="endLat" type="number" step="any" min="-90" max="90" placeholder="50.064650" required></label>
+        <label>Longitude<input id="endLon" type="number" step="any" min="-180" max="180" placeholder="19.944980" required></label>
+      </div>
+      <div class="pair timing">
+        <label>Speed (km/h)<input id="speed" type="number" value="80" step="any" min="0" required></label>
+        <label>Update interval (min)<input id="interval" type="number" value="30" step="any" min="0.5" required></label>
+      </div>
+    </fieldset>
+    <section aria-label="Trip progress">
+      <div class="row"><h2>Current position</h2><strong id="position">Not set</strong></div>
+      <div class="row"><span id="distance">Progress</span><strong id="percent">0%</strong></div>
+      <progress id="progress" value="0" max="100" aria-label="Trip progress"></progress>
+      <div class="pair">
+        <div><span id="etaLabel">Estimated arrival</span><strong id="eta">—</strong></div>
+        <div><span>Next update in</span><strong id="next">—</strong></div>
+      </div>
+    </section>
+    <p id="notice" role="status" hidden></p>
+    <p id="error" role="alert" hidden></p>
+    <footer>
+      <button id="start" type="submit" disabled>Start</button>
+      <button id="pause" type="button" disabled>Pause</button>
+      <button id="resume" type="button" disabled>Resume</button>
+      <button id="stop" type="button" disabled>Stop</button>
+    </footer>
+  </form>
+  <script src="../../route.js"></script>
+  <script src="../location.js"></script>
+  <script src="index.js"></script>
+</body>
+</html>

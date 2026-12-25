@@ -3,7 +3,7 @@ if (typeof importScripts !== 'undefined') {
   self.importScripts('context.js', 'route.js', 'travel.js');
 }
 
-// Also available in the service worker console until the travel UI is added.
+// Keep the console API available for manual testing.
 self.travel = travel;
 const restoreTravel = () => travel.restore().catch(error => console.error('Travel update failed', error));
 chrome.alarms.onAlarm.addListener(alarm => {
@@ -14,7 +14,21 @@ chrome.alarms.onAlarm.addListener(alarm => {
 restoreTravel();
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.method === 'geo-requested') {
+  if (request.method === 'travel') {
+    if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('data/travel/index.html')) {
+      return;
+    }
+    if (!['start', 'pause', 'resume', 'stop'].includes(request.command)) {
+      sendResponse({error: 'Unknown travel command'});
+      return;
+    }
+    travel[request.command](request.options).then(
+      () => sendResponse({ok: true}),
+      error => sendResponse({error: error.message})
+    );
+    return true;
+  }
+  else if (request.method === 'geo-requested') {
     chrome.action.setIcon({
       tabId: sender.tab.id,
       path: {
