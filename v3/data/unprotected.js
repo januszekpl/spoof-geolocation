@@ -76,7 +76,7 @@ navigator.geolocation = navigator.geolocation || {
       for (const o of lazy.geos) {
         try {
           const [success, error] = o.args;
-          if (prefs.latitude && prefs.longitude && prefs.enabled) {
+          if (Number.isFinite(prefs.latitude) && Number.isFinite(prefs.longitude) && prefs.enabled) {
             success({
               timestamp: Date.now(),
               coords: {

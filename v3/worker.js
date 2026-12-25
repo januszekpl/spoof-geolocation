@@ -1,6 +1,17 @@
+/* global travel */
 if (typeof importScripts !== 'undefined') {
-  self.importScripts('context.js');
+  self.importScripts('context.js', 'route.js', 'travel.js');
 }
+
+// Also available in the service worker console until the travel UI is added.
+self.travel = travel;
+const restoreTravel = () => travel.restore().catch(error => console.error('Travel update failed', error));
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === travel.alarmName) {
+    restoreTravel();
+  }
+});
+restoreTravel();
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.method === 'geo-requested') {
@@ -146,7 +157,10 @@ const activate = async () => {
   chrome.runtime.onStartup.addListener(once);
   chrome.runtime.onInstalled.addListener(once);
 }
-chrome.storage.onChanged.addListener(ps => {
+chrome.storage.onChanged.addListener((ps, area) => {
+  if (area === 'local' && (ps.active || (!ps.travel && (ps.latitude || ps.longitude)))) {
+    restoreTravel();
+  }
   if (ps.active) {
     activate();
   }

@@ -104,23 +104,26 @@ const respond = async () => {
   }
   respond.busy = true;
 
-  let prefs = await chrome.storage.local.get({
-    latitude: -1,
-    longitude: -1,
+  // Keep the itinerary private. Only the current position goes to the page.
+  let {travel, ...prefs} = await chrome.storage.local.get({
+    travel: null,
+    latitude: null,
+    longitude: null,
     accuracy: 64.0999,
     enabled: true,
     randomize: false,
     bypass: []
   });
-  if (prefs.latitude === -1) {
+  const onRoute = travel?.position && travel.position.latitude === prefs.latitude &&
+    travel.position.longitude === prefs.longitude;
+  // Reset writes the pair (-1, -1). Either value alone is a valid coordinate.
+  if (!onRoute && prefs.latitude === -1 && prefs.longitude === -1) {
     prefs.latitude = undefined;
-  }
-  if (prefs.longitude === -1) {
     prefs.longitude = undefined;
   }
 
   if (prefs.enabled) {
-    if (!prefs.latitude || !prefs.longitude) {
+    if (!Number.isFinite(prefs.latitude) || !Number.isFinite(prefs.longitude)) {
       let r = await ask();
       let fix = false;
       if (r) {
@@ -139,7 +142,7 @@ const respond = async () => {
     }
   }
 
-  if (prefs.randomize) {
+  if (prefs.randomize && !(onRoute && travel.status !== 'completed')) {
     try {
       const m = prefs.latitude.toString().split('.')[1].length;
       prefs.latitude = prefs.latitude +
