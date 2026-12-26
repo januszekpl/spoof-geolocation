@@ -1,4 +1,4 @@
-/* global watchLocation, route, pointEditor, routeLibrary */
+/* global watchLocation, route, pointEditor, routeLibrary, routeTransfer */
 'use strict';
 
 const byId = id => document.getElementById(id);
@@ -11,6 +11,7 @@ let busy = false;
 let edited = false;
 let preview;
 const points = pointEditor(edit);
+routeTransfer(points, edit);
 
 function options() {
   return {
@@ -97,6 +98,7 @@ function controls() {
   byId('status').textContent = status[0].toUpperCase() + status.slice(1);
   byId('status').dataset.state = status;
   fields.disabled = busy || running || paused;
+  byId('library').disabled = fields.disabled;
   byId('current').disabled = !hasPosition;
   byId('start').disabled = fields.disabled || !prefs.active;
   byId('pause').disabled = busy || !running;

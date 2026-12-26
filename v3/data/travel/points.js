@@ -1,8 +1,10 @@
+/* global placeAutocomplete */
 'use strict';
 
 function pointEditor(onEdit) {
   const body = document.getElementById('points');
   const template = document.getElementById('point');
+  const closeSuggestions = placeAutocomplete(body, onEdit);
 
   function makeRow(value = {}, endpoint) {
     const row = template.content.firstElementChild.cloneNode(true);
@@ -38,6 +40,7 @@ function pointEditor(onEdit) {
   }
 
   function populate({start, destination, waypoints = []}) {
+    closeSuggestions();
     body.replaceChildren(makeRow(start, 'start'), ...waypoints.map(p => makeRow(p)), makeRow(destination, 'end'));
     numberRows();
     body.closest('.points').scrollTop = 0;

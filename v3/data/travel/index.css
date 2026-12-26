@@ -110,15 +110,19 @@ button:disabled {
   cursor: default;
   opacity: 0.5;
 }
-fieldset button, dialog button {
+fieldset button, dialog button, #exportNames {
   padding: 4px 9px;
   font-size: 12px;
 }
+.route-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
 .library {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
   gap: 6px;
-  margin-bottom: 14px;
 }
 select {
   background-color: white;
@@ -186,6 +190,34 @@ td input::-webkit-inner-spin-button { appearance: none; }
   accent-color: #1688dc;
 }
 .route-tools span { color: #606770; }
+small a { color: #116eab; }
+#suggestions {
+  position: fixed;
+  z-index: 3;
+  width: min(390px, 100vw - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 3px;
+  background: white;
+  border: 1px solid #b1b8bf;
+  border-radius: 4px;
+  box-shadow: 0 4px 14px #0002;
+  list-style: none;
+  font-size: 13px;
+}
+#suggestions li {
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+#suggestions [role=option] { cursor: pointer; }
+#suggestions [role=option]:hover, #suggestions [aria-selected=true] { background: #e5f4ff; }
+#suggestions b { color: #1c344b; }
+#suggestions span {
+  display: block;
+  color: #536475;
+  font-size: 12px;
+}
 dialog {
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -193,6 +225,65 @@ dialog {
   width: min(340px, 90vw);
 }
 dialog::backdrop { background: #1114; }
+.transfer {
+  width: min(610px, 94vw);
+  max-height: 94vh;
+  color: #333;
+}
+.transfer h2 {
+  font-size: 16px;
+}
+.transfer form {
+  gap: 11px;
+}
+.transfer textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px;
+  resize: vertical;
+  border: 1px solid #b1b8bf;
+  border-radius: 3px;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+.transfer button { padding: 6px 12px; }
+#defaultStop {
+  display: inline-block;
+  margin: 0 0 0 5px;
+  width: 84px;
+}
+.transfer p {
+  font-size: 13px;
+  color: #536475;
+}
+#importPreview {
+  max-height: 35vh;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #dddfe3;
+  font-size: 13px;
+}
+#importPreview li {
+  display: grid;
+  grid-template-columns: 28% minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+#importPreview li + li { border-top: 1px solid #dddfe3; }
+#importPreview strong, #importPreview small { display: block; }
+#importPreview small {
+  color: #536475;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#importPreview select { width: 100%; }
+#importPreview button { padding: 2px 6px; margin-left: 8px; }
+#importPreview .unresolved { background: #fff7e2; }
+#importPreview .missing, #importSummary.problem { color: #a42a20; }
+#importPreview .missing { background: #fff1ee; }
 #phase {
   margin-bottom: 8px;
   color: #116eab;
@@ -233,7 +324,7 @@ footer {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
 }
-#start:enabled, #resume:enabled {
+#start:enabled, #resume:enabled, #confirmImport:enabled, #copyNames:enabled {
   background: linear-gradient(#198be0, #0871be);
   border-color: #0866ad;
   color: white;
@@ -245,7 +336,7 @@ footer {
 @media (max-height: 650px) {
   header { padding-block: 7px; }
   form { gap: 8px; padding-block: 8px; }
-  .library, section .row:first-child, #phase { margin-bottom: 5px; }
+  section .row:first-child, #phase { margin-bottom: 5px; }
   .timing { margin-top: 6px; padding-top: 5px; }
   section { padding-block: 7px; }
   progress { margin-block: 3px 6px; }
@@ -256,7 +347,9 @@ footer {
   form { padding: 10px; }
   .pair > * { min-width: 0; }
 }
-@media (max-width: 500px) {
-  .library { grid-template-columns: repeat(3, 1fr); }
-  select { grid-column: 1 / -1; }
+@media (max-width: 560px) {
+  .library { grid-template-columns: repeat(4, auto); }
+  .library select { grid-column: 1 / -1; }
+  #exportNames { align-self: end; }
+  #importPreview li { grid-template-columns: minmax(0, 1fr); }
 }
