@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel Simulator · Spoof Geolocation</title>
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <header>
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1688dc" stroke-width="2" aria-hidden="true">
+      <circle cx="5" cy="6" r="3"/>
+      <circle cx="19" cy="18" r="3"/>
+      <path d="M8 6h10a3 3 0 0 1 0 6H6a3 3 0 0 0 0 6h10"/>
+    </svg>
+    <h1>Travel Simulator</h1>
+    <span id="status" role="status">Idle</span>
+  </header>
+  <form id="trip">
+    <div class="route-files">
+      <fieldset id="library" class="library" disabled>
+        <select id="routes" aria-label="Saved routes"><option value="">Saved routes</option></select>
+        <button type="button" id="load" disabled>Load</button>
+        <button type="button" id="save">Save route</button>
+        <button type="button" id="delete" disabled>Delete</button>
+        <button type="button" id="bulkImport">Bulk Import</button>
+      </fieldset>
+      <button type="button" id="exportNames">Export names</button>
+    </div>
+    <fieldset id="settings" disabled>
+      <div class="row">
+        <h2>Route points</h2>
+        <small>Offline search · <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>
+          · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></small>
+        <button type="button" id="current" title="Copy the extension’s current coordinates to the start location">Use current position</button>
+      </div>
+      <div class="points">
+        <table aria-label="Route points">
+          <thead><tr>
+            <th>Point</th><th>Place or name</th><th>Latitude</th><th>Longitude</th><th>Stop (min)</th><th></th>
+          </tr></thead>
+          <tbody id="points"></tbody>
+        </table>
+      </div>
+      <div class="row route-tools">
+        <button id="add" type="button">+ Add waypoint</button>
+        <label title="Travel back to the start after the last stop and repeat">
+          <input type="checkbox" id="loop"> Loop Mode <span>· Return to start and repeat</span>
+        </label>
+      </div>
+      <div class="pair timing">
+        <label>Speed (km/h)<input id="speed" type="number" value="80" step="any" min="0" required></label>
+        <label>Update interval (min)<input id="interval" type="number" value="30" step="any" min="0.5" required></label>
+      </div>
+    </fieldset>
+    <section aria-label="Trip progress">
+      <div class="row"><h2>Current position</h2><strong id="position">Not set</strong></div>
+      <div id="phase" hidden></div>
+      <div class="row"><span id="distance">Progress</span><strong id="percent">0%</strong></div>
+      <progress id="progress" value="0" max="100" aria-label="Trip progress"></progress>
+      <div class="pair">
+        <div><span id="etaLabel">Estimated arrival</span><strong id="eta">—</strong></div>
+        <div><span>Next update in</span><strong id="next">—</strong></div>
+      </div>
+    </section>
+    <p id="notice" role="status" hidden></p>
+    <p id="feedback" role="status" hidden></p>
+    <p id="error" role="alert" hidden></p>
+    <footer>
+      <button id="start" type="submit" disabled>Start</button>
+      <button id="pause" type="button" disabled>Pause</button>
+      <button id="resume" type="button" disabled>Resume</button>
+      <button id="stop" type="button" disabled>Stop</button>
+    </footer>
+  </form>
+  <ul id="suggestions" role="listbox" aria-label="Matching places" hidden></ul>
+  <template id="point">
+    <tr>
+      <th scope="row"></th>
+      <td><input class="name" type="text" maxlength="100" placeholder="Find a place…" autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"
+        title="Type at least two characters. Add a comma and region or country to narrow the results. Custom names are also allowed."></td>
+      <td><input class="lat" type="number" step="any" min="-90" max="90" required></td>
+      <td><input class="lon" type="number" step="any" min="-180" max="180" required></td>
+      <td><input class="stop" type="number" step="any" min="0" value="0" required></td>
+      <td class="actions">
+        <button type="button" title="Move up" data-action="up">↑</button>
+        <button type="button" title="Move down" data-action="down">↓</button>
+        <button type="button" title="Remove" data-action="remove">×</button>
+      </td>
+    </tr>
+  </template>
+  <dialog id="saveDialog">
+    <form id="saveForm">
+      <label>Route name<input id="routeName" type="text" maxlength="80" required pattern=".*\S.*" autofocus></label>
+      <div class="row">
+        <button id="cancel" type="button">Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="importDialog" class="transfer" aria-labelledby="importTitle">
+    <form id="importForm">
+      <h2 id="importTitle">Bulk Import</h2>
+      <label>One place per line. Add a region or country after a comma to narrow the results.
+        <textarea id="importText" rows="5" spellcheck="false" placeholder="Warszawa&#10;Lodz, lodzkie&#10;Wrocław" required autofocus></textarea>
+      </label>
+      <div class="row">
+        <label>Stop at each point (min) <input id="defaultStop" type="number" step="any" min="0" value="0" required></label>
+        <button type="submit" id="lookup">Import</button>
+      </div>
+      <p id="importSummary" role="status">Review the results before replacing the current points.</p>
+      <ol id="importPreview" aria-label="Route preview" hidden></ol>
+      <div class="row">
+        <button type="button" id="cancelImport">Cancel</button>
+        <button type="button" id="confirmImport" disabled>Confirm import</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="exportDialog" class="transfer" aria-labelledby="exportTitle">
+    <form method="dialog">
+      <h2 id="exportTitle">Export names</h2>
+      <label>Route order, one place per line
+        <textarea id="exportText" readonly rows="9" spellcheck="false"></textarea>
+      </label>
+      <p id="exportSummary" role="status"></p>
+      <div class="row">
+        <button>Close</button>
+        <div>
+          <button type="button" id="downloadNames">Download .txt</button>
+          <button type="button" id="copyNames">Copy list</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+  <script src="../../route.js"></script>
+  <script src="../location.js"></script>
+  <script src="autocomplete.js"></script>
+  <script src="points.js"></script>
+  <script src="library.js"></script>
+  <script src="route-text.js"></script>
+  <script src="transfer.js"></script>
+  <script src="index.js"></script>
+</body>
+</html>

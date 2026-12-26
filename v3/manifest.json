@@ -5,6 +5,7 @@
   "description": "Rewrites the browser's geolocation coordinates (latitude and longitude) to custom values.",
   "permissions": [
     "storage",
+    "alarms",
     "contextMenus",
     "scripting"
   ],
@@ -24,7 +25,7 @@
   },
   "background": {
     "service_worker": "worker.js",
-    "scripts": ["tld.js", "context.js", "worker.js"]
+    "scripts": ["tld.js", "context.js", "route.js", "travel.js", "worker.js"]
   },
   "homepage_url": "https://webextension.org/listing/spoof-geolocation.html",
   "commands": {

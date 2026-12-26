@@ -1,9 +1,34 @@
+/* global travel */
 if (typeof importScripts !== 'undefined') {
-  self.importScripts('context.js');
+  self.importScripts('context.js', 'route.js', 'travel.js');
 }
 
+// Keep the console API available for manual testing.
+self.travel = travel;
+const restoreTravel = () => travel.restore().catch(error => console.error('Travel update failed', error));
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === travel.alarmName) {
+    restoreTravel();
+  }
+});
+restoreTravel();
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.method === 'geo-requested') {
+  if (request.method === 'travel') {
+    if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('data/travel/index.html')) {
+      return;
+    }
+    if (!['start', 'pause', 'resume', 'stop'].includes(request.command)) {
+      sendResponse({error: 'Unknown travel command'});
+      return;
+    }
+    travel[request.command](request.options).then(
+      () => sendResponse({ok: true}),
+      error => sendResponse({error: error.message})
+    );
+    return true;
+  }
+  else if (request.method === 'geo-requested') {
     chrome.action.setIcon({
       tabId: sender.tab.id,
       path: {
@@ -146,7 +171,10 @@ const activate = async () => {
   chrome.runtime.onStartup.addListener(once);
   chrome.runtime.onInstalled.addListener(once);
 }
-chrome.storage.onChanged.addListener(ps => {
+chrome.storage.onChanged.addListener((ps, area) => {
+  if (area === 'local' && (ps.active || (!ps.travel && (ps.latitude || ps.longitude)))) {
+    restoreTravel();
+  }
   if (ps.active) {
     activate();
   }
